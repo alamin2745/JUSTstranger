@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>JUSTstranger: talk to one random stranger</title>
+<meta name="description" content="Chat with one random stranger. Text only, no signup, Bangla or English.">
+<meta name="theme-color" content="#f3f2f9">
+<style>
+:root{--ink:#16152b;--paper:#f3f2f9;--card:#fff;--line:#d9d6ea;--sig:#4a3df0;--sigtxt:#fff;--mute:#6b6987;--bad:#c62f4a}
+@media (prefers-color-scheme:dark){:root{--ink:#eceaff;--paper:#121124;--card:#1d1b36;--line:#2e2b52;--sig:#7d72ff;--sigtxt:#121124;--mute:#9a97c0;--bad:#ff7a92}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.5 "Segoe UI","Noto Sans Bengali","Hind Siliguri",system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:.6rem 1rem}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--sig);outline-offset:2px}
+button.primary{background:var(--sig);color:var(--sigtxt);border-color:var(--sig);font-weight:700}
+button:disabled{opacity:.5;cursor:default}
+.brand{font-size:1.1rem;letter-spacing:-.02em;font-weight:800}.brand span{font-weight:300}
+#home{min-height:100%;display:flex;flex-direction:column;justify-content:center;max-width:34rem;margin:auto;padding:1.5rem}
+#home h1{font-size:clamp(2.8rem,13vw,5rem);line-height:.95;margin:.4rem 0 1rem;letter-spacing:-.05em;font-weight:800}
+#home h1 span{font-weight:300}
+#home p{color:var(--mute);margin:.2rem 0 1.4rem;max-width:26rem}
+.age{display:flex;gap:.6rem;align-items:flex-start;margin-bottom:1rem;font-size:.95rem}
+.age input{margin-top:.3rem;width:1.1rem;height:1.1rem}
+#home .primary{font-size:1.1rem;padding:.85rem 1.4rem;align-self:flex-start}
+.fine{margin-top:2rem;font-size:.85rem;color:var(--mute)}
+#chat{display:none;height:100dvh;flex-direction:column;max-width:42rem;margin:auto}
+#top{display:flex;align-items:center;gap:.5rem;padding:.7rem 1rem;border-bottom:1px solid var(--line)}
+#status{flex:1;color:var(--mute);font-size:.9rem}
+#log{flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.45rem}
+.m{max-width:80%;padding:.5rem .8rem;border-radius:14px;overflow-wrap:anywhere;white-space:pre-wrap}
+.m.them{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
+.m.me{align-self:flex-end;background:var(--sig);color:var(--sigtxt);border-bottom-right-radius:4px}
+.note{align-self:center;color:var(--mute);font-size:.85rem;text-align:center;padding:.3rem 0}
+#f{display:flex;gap:.5rem;padding:.7rem 1rem;border-top:1px solid var(--line)}
+#t{flex:1;font:inherit;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);resize:none;max-height:7rem}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:22rem;width:90%}
+dialog::backdrop{background:rgba(10,8,30,.5)}
+dialog h2{margin:0 0 .6rem;font-size:1.1rem}
+dialog button{display:block;width:100%;margin:.4rem 0;text-align:left}
+</style>
+</head>
+<body>
+<main id="home">
+  <div class="brand">JUST<span>stranger</span></div>
+  <h1>JUST<span>stranger</span></h1>
+  <p>Talk to one random stranger. Text only, no signup. Type in Bangla or English.</p>
+  <label class="age"><input type="checkbox" id="age"> I am 18 or older and I will follow the rules: be kind, no spam, no sharing private details.</label>
+  <button class="primary" id="go" disabled>Start chatting</button>
+  <div class="fine">Chats are temporary and deleted when you leave. Only a reported chat is kept for review. If you are in danger, call 999 in Bangladesh.</div>
+</main>
+
+<section id="chat" aria-label="Chat">
+  <div id="top">
+    <div class="brand">JUST<span>stranger</span></div>
+    <div id="status" aria-live="polite"></div>
+    <button id="next">Next</button>
+    <button id="rep" aria-haspopup="dialog">Report</button>
+  </div>
+  <div id="log" role="log"></div>
+  <form id="f">
+    <textarea id="t" rows="1" maxlength="500" placeholder="Type a message" aria-label="Message" disabled></textarea>
+    <button class="primary" id="s" disabled>Send</button>
+  </form>
+</section>
+
+<dialog id="d">
+  <h2>Report this chat</h2>
+  <button data-r="spam">Spam, ads or selling</button>
+  <button data-r="bot">Bot or AI</button>
+  <button data-r="abuse">Abuse or harassment</button>
+  <button data-r="unsafe">Underage or unsafe</button>
+  <button id="cx">Cancel</button>
+</dialog>
+
+<script>
+const $=s=>document.querySelector(s);
+const id=(()=>{let v=localStorage.getItem("js_id");if(!v){v=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>(b%36).toString(36)).join("");localStorage.setItem("js_id",v)}return v})();
+let n=0,live=false,tm=null,ended=false;
+const api=(a,x={})=>fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({a,id,...x})}).then(r=>r.json());
+const log=$("#log");
+function add(cls,txt){const d=document.createElement("div");d.className=cls;d.textContent=txt;log.append(d);log.scrollTop=log.scrollHeight}
+function ui(connected){$("#t").disabled=!connected;$("#s").disabled=!connected;if(connected)$("#t").focus()}
+$("#age").onchange=e=>$("#go").disabled=!e.target.checked;
+$("#go").onclick=()=>{$("#home").style.display="none";$("#chat").style.display="flex";find()};
+async function find(){
+  clearTimeout(tm);log.textContent="";n=0;live=false;ended=false;ui(false);
+  $("#status").textContent="Looking for someone…";
+  try{await api("join");poll()}catch{$("#status").textContent="Connection problem. Tap Next to retry."}
+}
+async function poll(){
+  if(ended)return;
+  try{
+    const r=await api("poll",{since:n});
+    if(r.msgs&&r.msgs.length){r.msgs.forEach(m=>add("m "+(m.me?"me":"them"),m.t));n=r.n}
+    if(r.s==="chat"&&!live){live=true;$("#status").textContent="Connected to a stranger";add("note","You are connected. Say hi.");ui(true)}
+    if(r.s==="end"){ended=true;live=false;ui(false);$("#status").textContent="Chat ended";add("note","The stranger left. Tap Next to meet someone new.");return}
+  }catch{}
+  tm=setTimeout(poll,1200);
+}
+$("#f").onsubmit=async e=>{e.preventDefault();const t=$("#t").value.trim();if(!t||!live)return;$("#t").value="";$("#t").style.height="";await api("send",{text:t})};
+$("#t").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#f").requestSubmit()}});
+$("#next").onclick=async()=>{ended=true;clearTimeout(tm);await api("leave").catch(()=>{});find()};
+$("#rep").onclick=()=>{if(live||log.children.length)$("#d").showModal()};
+$("#cx").onclick=()=>$("#d").close();
+document.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{$("#d").close();ended=true;clearTimeout(tm);await api("report",{reason:b.dataset.r}).catch(()=>{});log.textContent="";add("note","Thanks. We got your report. Tap Next to meet someone new.");$("#status").textContent="Chat ended";ui(false)});
+addEventListener("pagehide",()=>navigator.sendBeacon("/api/chat",new Blob([JSON.stringify({a:"leave",id})],{type:"application/json"})));
+</script>
+</body>
+</html>
